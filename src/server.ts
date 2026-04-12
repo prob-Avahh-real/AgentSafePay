@@ -5,6 +5,7 @@ import paymentAdapter from './paymentAdapter';
 import policyEngine, { Policy } from './policyEngine';
 import { auditLogger } from './auditLogger';
 import receiptManager from './receiptManager';
+import passkeyManager from './passkeyManager';
 import { AppError, generateTaskId, isValidAddress } from './utils';
 
 dotenv.config();
@@ -306,6 +307,132 @@ app.get('/api/sessions/:sessionId/receipts', (req, res, next) => {
       success: true, 
       receipts: receipts.map(r => receiptManager.formatStructuredReceipt(r))
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Passkey endpoints (Bonus C)
+// Register new passkey
+app.post('/api/passkeys/register/challenge', async (req, res, next) => {
+  try {
+    const { userId } = req.body;
+    if (!userId) {
+      throw new AppError('MISSING_PARAMS', 'userId required', 400);
+    }
+
+    const { challengeId, challenge } = await passkeyManager.generateRegistrationChallenge(userId);
+    res.json({ success: true, challengeId, challenge });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/passkeys/register', async (req, res, next) => {
+  try {
+    const { challengeId, credentialId, publicKey, transports } = req.body;
+    
+    const result = await passkeyManager.registerPasskey(
+      challengeId,
+      credentialId,
+      publicKey,
+      transports
+    );
+
+    if (result.success) {
+      res.json({ success: true, credential: result.credential });
+    } else {
+      res.status(400).json({ success: false, error: result.error });
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Authenticate with passkey
+app.post('/api/passkeys/auth/challenge', async (req, res, next) => {
+  try {
+    const { credentialId } = req.body;
+    const { challengeId, challenge } = await passkeyManager.generateAuthChallenge(credentialId);
+    res.json({ success: true, challengeId, challenge });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/passkeys/auth', async (req, res, next) => {
+  try {
+    const { credentialId, challengeId, signature, clientDataJSON } = req.body;
+    
+    const result = await passkeyManager.verifyAuthentication(
+      credentialId,
+      challengeId,
+      signature,
+      clientDataJSON
+    );
+
+    if (result.success) {
+      res.json({ 
+        success: true, 
+        sessionToken: result.sessionToken,
+        userId: result.userId 
+      });
+    } else {
+      res.status(401).json({ success: false, error: result.error });
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Get user's passkeys
+app.get('/api/users/:userId/passkeys', (req, res, next) => {
+  try {
+    const { userId } = req.params;
+    const passkeys = passkeyManager.getUserPasskeys(userId);
+    res.json({ success: true, passkeys });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Revoke passkey
+app.post('/api/passkeys/:credentialId/revoke', (req, res, next) => {
+  try {
+    const { credentialId } = req.params;
+    const { reason = 'User requested' } = req.body;
+    
+    const success = passkeyManager.revokePasskey(credentialId, reason);
+    if (success) {
+      res.json({ success: true, message: 'Passkey revoked' });
+    } else {
+      throw new AppError('NOT_FOUND', 'Passkey not found', 404);
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+// zkLogin endpoint (Bonus C)
+app.post('/api/auth/zklogin', async (req, res, next) => {
+  try {
+    const { jwt, salt } = req.body;
+    
+    if (!jwt || !salt) {
+      throw new AppError('MISSING_PARAMS', 'jwt and salt required', 400);
+    }
+
+    const result = await passkeyManager.zkLoginProof(jwt, salt);
+    
+    if (result.success) {
+      res.json({ 
+        success: true, 
+        userId: result.userId,
+        method: 'zkLogin'
+      });
+    } else {
+      res.status(401).json({ success: false, error: result.error });
+    }
   } catch (error) {
     next(error);
   }
