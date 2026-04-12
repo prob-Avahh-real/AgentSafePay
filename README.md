@@ -1,2 +1,2 @@
 # AgentSafePay
-一个真正适用于 Agent 使用的钱包产品
+Secure agent payment system with session keys and policy enforcement for Monad testnet
