@@ -18,4 +18,14 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Verify public package exports
-        run: node -e "const pkg = require('./dist'); const required = ['policyEngine','sessionManager','auditLogger','receiptManager']; for (const name of required) { if (!pkg[name]) { throw new Error('Missing export: ' + name); } } console.log('package exports ok');"
+        run: |
+          node -e "
+          const pkg = require('./dist');
+          const required = ['policyEngine', 'sessionManager', 'auditLogger', 'receiptManager'];
+          for (const name of required) {
+            if (!pkg[name]) {
+              throw new Error('Missing export: ' + name);
+            }
+          }
+          console.log('package exports ok');
+          "
